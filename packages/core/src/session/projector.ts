@@ -11,6 +11,9 @@ import { Bus } from "../bus.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Model } from "@opencode/schema/model"
 import { SessionCwdStore } from "./cwd-store.js"
+// kilocode_change start - ownership: store producer-emitted Flow-run lineage with the session
+import { SessionOwnershipStore } from "../kilocode/session/ownership.js"
+// kilocode_change end
 import { SessionEvent } from "./event.js"
 import { SessionMessage } from "./message.js"
 import { SessionMessageUpdater } from "./message-updater.js"
@@ -175,7 +178,7 @@ const projectFork = Effect.fn("SessionProjector.projectFork")(function* (
       title: forkTitle(parent.title ?? undefined),
       agent: parent.agent,
       model: parent.model,
-      metadata: parent.metadata,
+      metadata: SessionOwnershipStore.writeStored(parent.metadata, undefined), // kilocode_change(ownership) - forks do not inherit Flow-run ownership
       permission: parent.permission,
       version: parent.version,
       cost: 0,
@@ -892,7 +895,12 @@ const layer = Layer.effectDiscard(
             title: event.data.title,
             agent: event.data.agent,
             model: event.data.model,
-            metadata: SessionCwdStore.writeStored(event.data.metadata, undefined),
+            // kilocode_change start - ownership: preserve only the trusted creation-event ownership in internal metadata
+            metadata: SessionOwnershipStore.writeStored(
+              SessionCwdStore.writeStored(event.data.metadata, undefined),
+              event.data.ownership,
+            ),
+            // kilocode_change end
             permission: event.data.permissions,
             version: event.data.version,
             time_created: event.created,
@@ -996,10 +1004,13 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.MetadataUpdated, (event) =>
       Effect.gen(function* () {
         const existing = yield* SessionCwdStore.read(db, event.data.sessionID)
+        // kilocode_change start - ownership: metadata updates cannot set or clear producer-emitted lineage
+        const ownership = yield* SessionOwnershipStore.read(db, event.data.sessionID)
         yield* setSession(db, event.data.sessionID, {
-          metadata: SessionCwdStore.writeStored(event.data.metadata, existing),
+          metadata: SessionOwnershipStore.writeStored(SessionCwdStore.writeStored(event.data.metadata, existing), ownership),
           time_updated: event.created,
         })
+        // kilocode_change end
       }),
     )
     yield* bus.project(SessionEvent.Permissions, (event) =>

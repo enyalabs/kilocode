@@ -465,6 +465,8 @@ export type PermissionRule = { action: string; resource: string; effect: Permiss
 
 export type PluginInfo = { id?: PluginID; source: PluginSource; features: PluginFeatures; state: PluginState }
 
+export type SessionOwnership = { type: "flow-run"; sourceSessionID: SessionID }
+
 export type AutomationTarget = { session: SessionID; subagent?: never } | { subagent: AgentID; session?: never }
 
 export type SessionForkBoundary =
@@ -2564,6 +2566,7 @@ export type SessionInfo = {
   time: { created: number; updated: number; busy?: number; idle?: number; viewed?: number; archived?: number }
   title?: string
   subpath?: RelativePath
+  ownership?: SessionOwnership
   metadata?: SessionMetadata
   permissions?: PermissionRuleset
   revert?: SessionRevert
@@ -2583,6 +2586,7 @@ export type SessionCreated = {
     location: LocationRef
     subpath?: RelativePath
     parentID?: SessionID
+    ownership?: SessionOwnership
     slug: string
     title?: string
     agent?: AgentID
